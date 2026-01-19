@@ -9,12 +9,8 @@ export default function MusicZone() {
   const engine = useAudioContext()
 
   useEffect(() => {
-    engine.resume()
-  }, [engine])
-
-  useEffect(() => {
-    // au lieu de muter engine.masterGain...
-    engine.setMasterVolume(pos.x)
+    // volume évolutif mais jamais silencieux
+    engine.setLayerGain("drone", 0.3 + pos.x * 0.6)
   }, [pos.x, engine])
 
   return (

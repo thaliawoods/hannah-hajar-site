@@ -8,3 +8,11 @@ body {
   background: black;
   color: white;
 }
+
+.goth {
+  font-family: var(--font-goth), serif;
+}
+
+.cursor-none {
+  cursor: none;
+}

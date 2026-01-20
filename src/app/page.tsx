@@ -1,32 +1,118 @@
-"use client"
+// src/app/page.tsx
+"use client";
 
-import { useState } from "react"
-import EnterScreen from "@/components/EnterScreen"
-import CentralZone from "@/zones/CentralZone"
-import MusicZone from "@/zones/MusicZone"
-import ImageZone from "@/zones/ImageZone"
-import PerformanceZone from "@/zones/PerformanceZone"
-import SilenceZone from "@/zones/SilenceZone"
+import { useEffect, useRef, useState } from "react";
+import Experience from "@/components/Experience/Experience";
+import { AudioEngine } from "@/lib/audio/AudioEngine";
 
-export default function Home() {
-  const [visible, setVisible] = useState(false)
+export default function Page() {
+  const [entered, setEntered] = useState(false);
+  const engineRef = useRef<AudioEngine | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    engineRef.current = new AudioEngine();
+    return () => {
+      engineRef.current = null;
+    };
+  }, []);
+
+  const onEnter = async () => {
+    if (!engineRef.current) return;
+    setLoading(true);
+    try {
+      await engineRef.current.loadDrone("/audio/drone.mp3");
+      engineRef.current.startDroneLoop();
+      setEntered(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (entered) {
+    return (
+      <>
+        {/* Marker visible */}
+        <div
+          style={{
+            position: "fixed",
+            top: 10,
+            left: 10,
+            zIndex: 9999,
+            background: "lime",
+            color: "black",
+            padding: "6px 8px",
+            fontSize: 12,
+            fontFamily: "system-ui",
+          }}
+        >
+          ENTERED = TRUE
+        </div>
+
+        <Experience audio={engineRef.current} />
+      </>
+    );
+  }
 
   return (
-    <main className="relative w-screen h-screen bg-black overflow-hidden">
-      <EnterScreen />
-
+    <main
+      className="min-h-screen flex items-center justify-center"
+      style={{
+        background: "radial-gradient(circle at 50% 40%, #120000, #000000 55%)",
+        color: "#f2f2f2",
+      }}
+    >
+      {/* Marker visible */}
       <div
-        className={`transition-opacity duration-1500 ${
-          visible ? "opacity-100" : "opacity-0"
-        }`}
-        onAnimationEnd={() => setVisible(true)}
+        style={{
+          position: "fixed",
+          top: 10,
+          left: 10,
+          zIndex: 9999,
+          background: "cyan",
+          color: "black",
+          padding: "6px 8px",
+          fontSize: 12,
+          fontFamily: "system-ui",
+        }}
       >
-        <CentralZone />
-        <MusicZone />
-        <ImageZone />
-        <PerformanceZone />
-        <SilenceZone />
+        ENTERED = FALSE
+      </div>
+
+      <div style={{ textAlign: "center", padding: 24 }}>
+        <div
+          style={{
+            letterSpacing: "0.22em",
+            textTransform: "uppercase",
+            opacity: 0.85,
+            fontSize: 14,
+            marginBottom: 18,
+          }}
+        >
+          Hannah Hajar
+        </div>
+
+        <button
+          onClick={onEnter}
+          disabled={loading}
+          style={{
+            background: "transparent",
+            border: "1px solid rgba(242,242,242,0.35)",
+            padding: "14px 18px",
+            letterSpacing: "0.18em",
+            textTransform: "uppercase",
+            fontSize: 12,
+            opacity: loading ? 0.6 : 0.95,
+            cursor: loading ? "default" : "pointer",
+          }}
+        >
+          {loading ? "entering…" : "enter / listen"}
+        </button>
+
+        <div style={{ marginTop: 14, opacity: 0.35, fontSize: 12 }}>
+          sound begins on entry
+        </div>
       </div>
     </main>
-  )
+  );
 }

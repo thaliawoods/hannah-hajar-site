@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Organic from "./Organic";
 import ImageFragment from "./ImageFragment";
+import TextFragment from "./TextFragment";
 import { useDragPan } from "../../lib/hooks/useDragPan";
 import { ZONES } from "./Zones";
 import { zoneIntensity } from "../../lib/math/distance";
+import { CONCERTS } from "../../lib/data/concerts";
 
 type AudioLike = {
   setMaster?: (target01: number, fadeMs?: number) => void;
@@ -15,21 +17,63 @@ type AudioLike = {
 export default function Experience({ audio }: { audio?: AudioLike | null }) {
   const { pos, onPointerDown, onPointerMove, onPointerUp } = useDragPan();
 
-  // Intensités (0..1) par zone
+  // intensités par zone
   const intensities = useMemo(() => {
     const map: Record<string, number> = {};
-    for (const z of ZONES) {
-      // caméra inversée
-      map[z.id] = zoneIntensity(-pos.x, -pos.y, z);
-    }
+    for (const z of ZONES) map[z.id] = zoneIntensity(-pos.x, -pos.y, z);
     return map;
   }, [pos.x, pos.y]);
 
+  // ---- MVP3: “pause = révélation”
+  const lastPos = useRef({ x: pos.x, y: pos.y });
+  const [stillMs, setStillMs] = useState(0);
+
+  useEffect(() => {
+    const dx = Math.abs(pos.x - lastPos.current.x);
+    const dy = Math.abs(pos.y - lastPos.current.y);
+    lastPos.current = { x: pos.x, y: pos.y };
+
+    // si mouvement faible => on compte
+    if (dx + dy < 1.2) {
+      const t = setTimeout(() => setStillMs((v) => Math.min(3000, v + 120)), 120);
+      return () => clearTimeout(t);
+    } else {
+      setStillMs(0);
+    }
+  }, [pos.x, pos.y]);
+
+  // revealBoost activé si tu es dans archives/info et immobile > 2s
+  const inArchives = (intensities.archives ?? 0) > 0.25;
+  const inInfo = (intensities.info ?? 0) > 0.25;
+  const revealBoost =
+    (inArchives || inInfo) && stillMs > 2000 ? Math.min(1, (stillMs - 2000) / 900) : 0;
+
+  // Audio mapping (optionnel)
+  useEffect(() => {
+    if (!audio) return;
+    const silence = intensities.silence ?? 0;
+    audio.setMaster?.(silence > 0.15 ? 0.25 : 0.9, 600);
+
+    audio.setLayer?.("music", intensities.music ?? 0, 400);
+    audio.setLayer?.("images", intensities.images ?? 0, 400);
+    audio.setLayer?.("performance", intensities.performance ?? 0, 400);
+  }, [audio, intensities]);
+
   const bg =
     "radial-gradient(circle at 50% 40%, rgba(18,0,0,0.85), rgba(0,0,0,1) 55%)";
-
   const perf = intensities.performance ?? 0;
   const sil = intensities.silence ?? 0;
+
+  // Texte archives (dates de concert)
+  const concertLines = useMemo(() => {
+    const lines: string[] = [];
+    for (const c of CONCERTS) {
+      const place = [c.city, c.venue].filter(Boolean).join(" — ");
+      lines.push(place ? `${c.date} · ${place}` : `${c.date}`);
+    }
+    if (!lines.length) lines.push("no dates yet");
+    return lines;
+  }, []);
 
   return (
     <div
@@ -46,7 +90,7 @@ export default function Experience({ audio }: { audio?: AudioLike | null }) {
         cursor: "grab",
       }}
     >
-      {/* voile rouge léger quand performance */}
+      {/* voile rouge performance */}
       <div
         aria-hidden
         style={{
@@ -68,7 +112,7 @@ export default function Experience({ audio }: { audio?: AudioLike | null }) {
       >
         <Organic x={0} y={0} />
 
-        {/* REPÈRES ZONES (DEBUG) : gros pour être sûrs de les voir */}
+        {/* DEBUG repères zones (tu pourras supprimer ensuite) */}
         {ZONES.map((z) => (
           <div
             key={z.id}
@@ -77,18 +121,17 @@ export default function Experience({ audio }: { audio?: AudioLike | null }) {
               left: "50%",
               top: "50%",
               transform: `translate(${z.x}px, ${z.y}px) translate(-50%, -50%)`,
-              width: 22,
-              height: 22,
+              width: 16,
+              height: 16,
               borderRadius: 999,
-              background: "rgba(255,255,255,0.22)",
-              border: "1px solid rgba(255,255,255,0.18)",
-              boxShadow: "0 0 60px rgba(140,0,0,0.18)",
+              background: "rgba(255,255,255,0.14)",
               pointerEvents: "none",
+              opacity: 0.35,
             }}
           />
         ))}
 
-        {/* IMAGES ZONE (cadres même si images absentes) */}
+        {/* IMAGES */}
         <ImageFragment
           src="/images/hannah-01.jpg"
           intensity={intensities.images ?? 0}
@@ -106,7 +149,7 @@ export default function Experience({ audio }: { audio?: AudioLike | null }) {
           h={180}
         />
 
-        {/* PERFORMANCE ZONE */}
+        {/* PERFORMANCE */}
         <ImageFragment
           src="/images/clip-01.jpg"
           intensity={intensities.performance ?? 0}
@@ -116,7 +159,33 @@ export default function Experience({ audio }: { audio?: AudioLike | null }) {
           h={200}
         />
 
-        {/* SILENCE TRACE */}
+        {/* ARCHIVES (dates) */}
+        <TextFragment
+          title="archives"
+          lines={concertLines}
+          intensity={intensities.archives ?? 0}
+          revealBoost={inArchives ? revealBoost : 0}
+          x={0}
+          y={380}
+          w={560}
+        />
+
+        {/* INFO (texte minimal) */}
+        <TextFragment
+          title="info"
+          lines={[
+            "Hannah Hajar — performance / ritual / noise",
+            "contact: —",
+            "links: —",
+          ]}
+          intensity={intensities.info ?? 0}
+          revealBoost={inInfo ? revealBoost : 0}
+          x={0}
+          y={-400}
+          w={560}
+        />
+
+        {/* SILENCE trace */}
         <div
           style={{
             position: "absolute",
@@ -150,13 +219,18 @@ export default function Experience({ audio }: { audio?: AudioLike | null }) {
         }}
       >
         <div>
-          x:{Math.round(pos.x)} y:{Math.round(pos.y)}
+          x:{Math.round(pos.x)} y:{Math.round(pos.y)} · still:{stillMs}ms
         </div>
         <div>
           music {Math.round((intensities.music ?? 0) * 100)}% · images{" "}
           {Math.round((intensities.images ?? 0) * 100)}% · perf{" "}
           {Math.round((intensities.performance ?? 0) * 100)}% · silence{" "}
-          {Math.round((intensities.silence ?? 0) * 100)}%
+          {Math.round((intensities.silence ?? 0) * 100)}% · archives{" "}
+          {Math.round((intensities.archives ?? 0) * 100)}% · info{" "}
+          {Math.round((intensities.info ?? 0) * 100)}%
+        </div>
+        <div style={{ opacity: 0.7 }}>
+          pause in archives/info to reveal
         </div>
       </div>
     </div>
